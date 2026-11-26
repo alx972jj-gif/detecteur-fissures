@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Détecteur de fissures</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE  : outil de terrain, net et sobre, comme une fiche d'inspection d'ouvrage d'art.
+   IDEA   : le cadre de visée jaune d'un inspecteur posé sur une dalle de béton.
+   PICTURE: la photo analysée, grande, en haut ; avant la 1re photo, une dalle fissurée dans le cadre.
+   COLOUR and TYPE : gris béton, encre, jaune de chantier pour l'action, rouge pour les fissures ; Archivo + police système.
+   LAYOUT : une colonne de 720 px max : photo, verdict, boutons, modèle, réglages, zones. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#e9e7e2,#141617);--panel:light-dark(#f6f5f2,#1d2022);--ink:light-dark(#1b1d1e,#ecebe7);
+  --muted:light-dark(#5d6163,#a3a7a9);--line:light-dark(#cfccc5,#33383b);--yellow:#ffcf1a;--yellow-ink:#1b1d1e;
+  --red:light-dark(#c62d22,#ff5a4c);--ok:light-dark(#2f5d50,#8fd0b8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:clamp(16px,4vw,32px) max(4vw,14px) 48px}
+h1,h2{font-family:Archivo,system-ui,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,7vw,44px);font-weight:800;letter-spacing:-.01em}
+h2{font-size:20px;font-weight:700;margin-bottom:10px}
+.sub{color:var(--muted);margin:6px 0 18px;font-size:15px}
+.stage{position:relative;background:#2a2d2f;border-radius:14px;overflow:hidden;display:grid;place-items:center}
+.stage img,.stage canvas{display:block;width:100%;height:auto}
+.stage svg{width:100%;height:auto;display:block}
+.bar{position:absolute;left:0;right:0;bottom:0;height:6px;background:rgba(0,0,0,.35)}
+.bar i{display:block;height:100%;width:0;background:var(--yellow);transition:width .2s}
+.verdict{margin:14px 0 4px;font:700 22px/1.2 Archivo,system-ui,sans-serif}
+.verdict.fissure{color:var(--red)}.verdict.sain{color:var(--ok)}
+.meta{color:var(--muted);font-size:14px;margin:0 0 14px}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+.actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:14px 0 8px}
+button,.btn{font:600 16px/1.2 system-ui,sans-serif;min-height:48px;padding:12px 16px;border-radius:10px;border:1.5px solid var(--line);
+  background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.btn.primary{background:var(--yellow);color:var(--yellow-ink);border-color:var(--yellow)}
+button:focus-visible,.btn:focus-within,select:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+button[disabled],.btn.off{opacity:.45;pointer-events:none}
+.btn input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#stop{width:100%;margin-top:8px;border-color:var(--red);color:var(--red)}
+section.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}
+.status{display:flex;gap:10px;align-items:flex-start}
+.dot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:6px;background:var(--muted)}
+.dot.ready{background:var(--ok)}.dot.warn{background:var(--yellow)}.dot.err{background:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.row>*{flex:1 1 180px}
+details summary{cursor:pointer;font:700 20px Archivo,system-ui,sans-serif;list-style:none;min-height:44px;display:flex;align-items:center}
+details summary::after{content:"+";margin-left:auto;font-size:26px;color:var(--muted)}
+details[open] summary::after{content:"–"}
+.field{margin-top:14px}
+.field label{display:flex;justify-content:space-between;gap:10px;font-weight:600}
+.field output{font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:44px;accent-color:#d9a800}
+select{width:100%;font-size:16px;min-height:44px;margin-top:6px;padding:8px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button{min-height:40px;padding:8px 12px;font-size:14px;flex:1 1 auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{color:var(--muted)}
+footer{color:var(--muted);font-size:13px;margin-top:22px}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Détecteur de fissures</h1>
+  <p class="sub">Photographie un mur ou un tablier de pont : l'analyse se fait sur ce téléphone, sans serveur.</p>
+
+  <div class="stage" id="vue">
+    <svg id="accueil" viewBox="0 0 640 400" role="img" aria-label="Dalle de béton fissurée dans un cadre de visée">
+      <defs>
+        <linearGradient id="beton" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8d8f8c"/><stop offset="1" stop-color="#6b6e6c"/></linearGradient>
+        <pattern id="grain" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="4" cy="6" r="1.4" fill="#5b5e5c"/><circle cx="15" cy="16" r="1" fill="#a3a5a1"/><circle cx="18" cy="4" r=".8" fill="#545755"/></pattern>
+      </defs>
+      <rect width="640" height="400" fill="url(#beton)"/><rect width="640" height="400" fill="url(#grain)" opacity=".7"/>
+      <path d="M90 40 L150 120 L138 170 L205 228 L198 268 L262 330 L300 400" fill="none" stroke="#2b2c2b" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M205 228 L262 206 L300 222" fill="none" stroke="#2b2c2b" stroke-width="3"/>
+      <rect x="130" y="150" width="150" height="150" fill="#ff3b30" opacity=".28"/>
+      <g fill="none" stroke="#ffcf1a" stroke-width="6" stroke-linecap="square">
+        <path d="M120 140 h34 M120 140 v34 M290 140 h-34 M290 140 v34 M120 310 h34 M120 310 v-34 M290 310 h-34 M290 310 v-34"/>
+      </g>
+      <g font-family="Archivo,system-ui,sans-serif" font-weight="700" fill="#ffffff" font-size="27">
+        <text x="326" y="184">1. Charge le modèle</text>
+        <text x="326" y="228">2. Prends une photo</text>
+        <text x="326" y="272">3. Lis les zones</text>
+      </g>
+    </svg>
+    <div class="bar" id="barre" hidden><i></i></div>
+  </div>
+
+  <p class="verdict" id="verdict" hidden></p>
+  <p class="meta" id="infos" hidden></p>
+
+  <div class="actions">
+    <label class="btn primary off" id="b-camera">Prendre une photo<input type="file" id="photo-camera" accept="image/*" capture="environment"></label>
+    <label class="btn off" id="b-galerie">Choisir une photo<input type="file" id="photo-galerie" accept="image/*"></label>
+  </div>
+  <button id="stop" hidden>Arrêter l'analyse</button>
+  <p class="hint" id="aide-image">Pour enregistrer le résultat : appui long sur l'image.</p>
+
+  <section class="card">
+    <h2>Modèle</h2>
+    <div class="status"><span class="dot" id="pastille"></span><p id="etat-modele" style="margin:0">Aucun modèle chargé. Choisis <b>model_int8.onnx</b> (et <b>model_int8.json</b>) copiés sur ce téléphone. Il est ensuite mémorisé.</p></div>
+    <div class="row">
+      <label class="btn primary" id="b-modele">Charger le modèle<input type="file" id="modele-fichier" accept=".onnx,.json,application/octet-stream,application/json" multiple></label>
+      <button id="b-vitesse" disabled>Mesurer la vitesse</button>
+      <button id="b-oublier" disabled>Oublier le modèle</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <details id="reglages">
+      <summary>Réglages</summary>
+      <div class="field">
+        <label for="r-thr">Seuil de détection <output id="o-thr"></output></label>
+        <input type="range" id="r-thr" min="0.05" max="0.95" step="0.01">
+        <div class="chips"><button data-thr="0.3">Sensible 0,30</button><button data-thr="0.5">Équilibré 0,50</button><button data-thr="0.75">Strict 0,75</button></div>
+        <p class="hint">Plus bas : moins de fissures ratées, plus de fausses alertes.</p>
+      </div>
+      <div class="field">
+        <label for="r-tile">Taille d'une tuile <output id="o-tile"></output></label>
+        <input type="range" id="r-tile" min="128" max="1024" step="32">
+        <p class="hint">Une tuile doit couvrir la même surface de béton que les images d'entraînement. Photo prise de près : augmente. De loin : diminue.</p>
+      </div>
+      <div class="field">
+        <label for="r-overlap">Chevauchement des tuiles</label>
+        <select id="r-overlap"><option value="0">0 % (le plus rapide)</option><option value="0.25">25 %</option><option value="0.5">50 % (comme sur le PC)</option></select>
+      </div>
+      <div class="field">
+        <label for="r-min">Tuiles voisines pour former une zone</label>
+        <select id="r-min"><option value="0">Automatique</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+      </div>
+      <div class="field">
+        <label for="r-engine">Moteur de calcul</label>
+        <select id="r-engine"><option value="auto">Automatique</option><option value="webgpu">Carte graphique (WebGPU)</option><option value="cpu">Processeur</option></select>
+      </div>
+    </details>
+  </section>
+
+  <section class="card" id="bloc-zones" hidden>
+    <h2>Zones détectées</h2>
+    <p class="hint" style="margin:-4px 0 6px">Position et taille en pixels de la photo d'origine.</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th class="n">Position</th><th class="n">Taille</th><th class="n">Tuiles</th><th class="n">Proba</th></tr></thead><tbody id="zones"></tbody></table></div>
+    <div class="row"><button id="b-copier">Copier le résumé</button></div>
+  </section>
+
+  <footer>Outil d'aide au tri des photos d'inspection : il ne remplace pas l'avis d'un ingénieur structure.</footer>
+</main>
+
+<script>
+{
+'use strict';
+const ORT_VERSION = '1.31.1';
+const ORT_FILE = 'ort.webgpu.min.js';
+const MAX_PIXELS = 16e6;                 // limite de taille des canvas sur iPhone
+const DEFAULTS = {tile: 256, overlap: 0.25, thr: 0.5, minTiles: 0, engine: 'auto'};
+const $ = (id) => document.getElementById(id);
+const st = {session: null, bytes: null, meta: null, name: '', ep: '', S: 256, inName: '', outName: '',
+            busy: false, stop: false, msTile: null, url: null, last: null};
+const cfg = {...DEFAULTS};
+let hasSavedCfg = false;
+try { const sv = localStorage.getItem('fissures.reglages'); if (sv) { Object.assign(cfg, JSON.parse(sv)); hasSavedCfg = true; } } catch (e) { /* stockage indisponible */ }
+const saveCfg = () => { hasSavedCfg = true; try { localStorage.setItem('fissures.reglages', JSON.stringify(cfg)); } catch (e) { /* rien */ } };
+const fr = (x, d = 2) => x.toFixed(d).replace('.', ',');
+
+/* ---------- ONNX Runtime Web : fichiers locaux (ort/) sinon CDN ---------- */
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = () => rej(new Error(src));
+    document.head.appendChild(s);
+  });
+}
+async function loadOrt() {
+  if (window.ort) return;
+  for (const base of ['ort/', `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`]) {
+    try {
+      await loadScript(base + ORT_FILE);
+      ort.env.wasm.wasmPaths = new URL(base, location.href).href;
+      ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+      return;
+    } catch (e) { /* on essaie la source suivante */ }
+  }
+  throw new Error("impossible de charger ONNX Runtime Web (vérifie la connexion)");
+}
+
+/* ---------- Mémorisation du modèle sur le téléphone (IndexedDB) ---------- */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('detecteur-fissures', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('modele');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('modele', mode); const rq = fn(tx.objectStore('modele'));
+    tx.oncomplete = () => res(rq && rq.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+}
+
+/* ---------- Session ---------- */
+async function makeSession(bytes) {
+  await loadOrt();
+  const order = cfg.engine === 'cpu' ? ['wasm'] : cfg.engine === 'webgpu' ? ['webgpu']
+    : ('gpu' in navigator ? ['webgpu', 'wasm'] : ['wasm']);
+  let last;
+  for (const ep of order) {
+    try {
+      const s = await ort.InferenceSession.create(bytes, {executionProviders: [ep], graphOptimizationLevel: 'all'});
+      const shape = (s.inputMetadata && s.inputMetadata[0] && s.inputMetadata[0].shape) || [];
+      const S = Number.isFinite(shape[3]) ? shape[3] : ((st.meta && st.meta.img_size) || 256);
+      await s.run({[s.inputNames[0]]: new ort.Tensor('float32', new Float32Array(3 * S * S), [1, 3, S, S])});
+      return {s, ep, S};
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+function setStatus(html, kind) {
+  $('etat-modele').innerHTML = html;
+  $('pastille').className = 'dot ' + (kind || '');
+}
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function describeModel(stored) {
+  const m = st.meta || {};
+  const moteur = st.ep === 'webgpu' ? 'carte graphique (WebGPU)' : 'processeur';
+  return `<b>Prêt</b> : ${esc(m.model || st.name)}${m.quantifie ? ' (compressé)' : ''} · images ${st.S} px · ${moteur}`
+    + (stored ? ' · mémorisé sur ce téléphone' : ' · non mémorisé par ce navigateur (à recharger à la prochaine visite)')
+    + (st.msTile ? ` · ${Math.round(st.msTile)} ms par tuile` : '');
+}
+async function activate(bytes, meta, name, store) {
+  setStatus('Préparation du modèle… (quelques secondes)', 'warn');
+  st.meta = meta; st.name = name; st.bytes = bytes; st.msTile = null;
+  const {s, ep, S} = await makeSession(bytes);
+  if (st.session) { try { await st.session.release(); } catch (e) { /* rien */ } }
+  Object.assign(st, {session: s, ep, S, inName: s.inputNames[0], outName: s.outputNames[0]});
+  if (meta && meta.tile && !hasSavedCfg) { cfg.tile = meta.tile; syncUI(); }
+  let stored = !store;
+  if (store) {
+    try { await idbDo('readwrite', (o) => o.put({bytes: bytes.buffer, meta, name}, 'courant')); stored = true; } catch (e) { stored = false; }
+  }
+  st.stored = stored;
+  setStatus(describeModel(stored), 'ready');
+  for (const id of ['b-camera', 'b-galerie']) $(id).classList.remove('off');
+  $('b-vitesse').disabled = false; $('b-oublier').disabled = false;
+}
+async function onModelFiles(files) {
+  const list = [...files];
+  const onnx = list.find((f) => /\.onnx$/i.test(f.name));
+  const json = list.find((f) => /\.json$/i.test(f.name));
+  if (!onnx) { setStatus('Choisis le fichier <b>.onnx</b> (tu peux sélectionner le <b>.json</b> en même temps).', 'warn'); return; }
+  let meta = null;
+  if (json) { try { meta = JSON.parse(await json.text()); } catch (e) { meta = null; } }
+  try { await activate(new Uint8Array(await onnx.arrayBuffer()), meta, onnx.name, true); }
+  catch (e) { setStatus('Ce modèle ne peut pas être chargé : ' + esc(e.message || e), 'err'); }
+}
+
+/* ---------- Calcul : tuiles, zones, carte de chaleur (même logique que fissures/tiling.py) ---------- */
+function positions(len, t, stride) {
+  if (len <= t) return [0];
+  const p = [];
+  for (let v = 0; v <= len - t; v += stride) p.push(v);
+  if (p[p.length - 1] !== len - t) p.push(len - t);
+  return p;
+}
+function findZones(grid, nx, ny, xs, ys, T, thr, minTiles) {
+  const seen = new Uint8Array(nx * ny), zones = [];
+  for (let i0 = 0; i0 < ny; i0++) for (let j0 = 0; j0 < nx; j0++) {
+    const k0 = i0 * nx + j0;
+    if (!(grid[k0] >= thr) || seen[k0]) continue;
+    const cells = [], queue = [k0]; seen[k0] = 1;
+    while (queue.length) {
+      const k = queue.shift(); cells.push(k);
+      const i = Math.floor(k / nx), j = k % nx;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        const a = i + di, b = j + dj, q = a * nx + b;
+        if (a >= 0 && a < ny && b >= 0 && b < nx && grid[q] >= thr && !seen[q]) { seen[q] = 1; queue.push(q); }
+      }
+    }
+    if (cells.length < minTiles) continue;
+    const ii = cells.map((k) => Math.floor(k / nx)), jj = cells.map((k) => k % nx), v = cells.map((k) => grid[k]);
+    const x0 = xs[Math.min(...jj)], y0 = ys[Math.min(...ii)];
+    zones.push({x: x0, y: y0, w: xs[Math.max(...jj)] + T - x0, h: ys[Math.max(...ii)] + T - y0, n: cells.length,
+                pmax: Math.max(...v), pmoy: v.reduce((s, z) => s + z, 0) / v.length});
+  }
+  return zones.sort((a, b) => b.pmax - a.pmax);
+}
+function heatmap(grid, nx, ny, xs, ys, T, W, H) {
+  const ds = Math.max(1, Math.floor(Math.max(W, H) / 1000));
+  const hw = Math.floor(W / ds) + 1, hh = Math.floor(H / ds) + 1;
+  const acc = new Float32Array(hw * hh), cnt = new Float32Array(hw * hh);
+  for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) {
+    const p = grid[i * nx + j];
+    if (Number.isNaN(p)) continue;
+    const y1 = Math.min(hh, Math.floor((ys[i] + T) / ds)), x1 = Math.min(hw, Math.floor((xs[j] + T) / ds));
+    for (let y = Math.floor(ys[i] / ds); y < y1; y++) for (let x = Math.floor(xs[j] / ds); x < x1; x++) {
+      acc[y * hw + x] += p; cnt[y * hw + x] += 1;
+    }
+  }
+  for (let k = 0; k < acc.length; k++) acc[k] /= Math.max(cnt[k], 1);
+  return {heat: acc, hw, hh, ds};
+}
+function toTensor(images, S) {
+  const n = S * S, x = new Float32Array(images.length * 3 * n);
+  images.forEach((im, b) => {
+    const d = im.data, o = b * 3 * n;
+    for (let p = 0; p < n; p++) {
+      x[o + p] = d[4 * p] / 255; x[o + n + p] = d[4 * p + 1] / 255; x[o + 2 * n + p] = d[4 * p + 2] / 255;
+    }
+  });
+  return new ort.Tensor('float32', x, [images.length, 3, S, S]);
+}
+async function run(tensor) {
+  const out = await st.session.run({[st.inName]: tensor});
+  return Array.from(out[st.outName].data);
+}
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+function newCanvas(w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  return {c, ctx: c.getContext('2d', {willReadFrequently: true})};
+}
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img); img.onerror = () => rej(new Error("format d'image non lu par ce navigateur"));
+    if (st.url) URL.revokeObjectURL(st.url);
+    st.url = URL.createObjectURL(file); img.src = st.url;   // le navigateur applique l'orientation EXIF
+  });
+}
+
+/* ---------- Affichage ---------- */
+function draw(img, r, thr) {
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const cw = Math.round(img.naturalWidth * k), ch = Math.round(img.naturalHeight * k);
+  const {c, ctx} = newCanvas(cw, ch);
+  ctx.drawImage(img, 0, 0, cw, ch);
+  if (r.grid) {
+    const {heat, hw, hh, ds} = heatmap(r.grid, r.nx, r.ny, r.xs, r.ys, st.S, r.W, r.H);
+    const hc = newCanvas(hw, hh), im = hc.ctx.createImageData(hw, hh);
+    for (let q = 0; q < heat.length; q++) {
+      const h = heat[q], a = Math.min(1, Math.max(0, (h - thr) / Math.max(1e-6, 1 - thr))) * 0.55 + (h >= thr ? 0.15 : 0);
+      im.data[4 * q] = 255; im.data[4 * q + 1] = 30; im.data[4 * q + 2] = 30; im.data[4 * q + 3] = Math.round(a * 255);
+    }
+    hc.ctx.putImageData(im, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(hc.c, 0, 0, hw * ds * cw / r.W, hh * ds * ch / r.H);
+  }
+  const lw = Math.max(2, Math.round(cw / 450));
+  ctx.font = `700 ${Math.max(14, Math.round(cw / 45))}px Archivo, system-ui, sans-serif`;
+  (r.zones || []).forEach((z, n) => {
+    const x = z.x * k, y = z.y * k;
+    ctx.lineWidth = lw; ctx.strokeStyle = '#ffcf1a'; ctx.strokeRect(x, y, z.w * k, z.h * k);
+    const t = `#${n + 1} p=${z.pmax.toFixed(2)}`;
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(t, x + 6, y + Math.max(16, cw / 40));
+    ctx.fillStyle = '#ffcf1a'; ctx.fillText(t, x + 6, y + Math.max(16, cw / 40));
+  });
+  return c;
+}
+function show(node) {
+  const v = $('vue'); const bar = $('barre');
+  [...v.children].forEach((ch) => { if (ch !== bar) ch.remove(); });
+  v.insertBefore(node, bar);
+}
+function progress(done, total, t0) {
+  const bar = $('barre'); bar.hidden = false; bar.firstElementChild.style.width = `${(100 * done / total).toFixed(1)}%`;
+  const el = (performance.now() - t0) / 1000, rest = done ? el / done * (total - done) : 0;
+  $('infos').hidden = false;
+  $('infos').textContent = `Analyse : ${done} / ${total} tuiles · encore environ ${Math.ceil(rest)} s`;
+}
+
+/* ---------- Analyse d'une photo ---------- */
+async function analyse(file) {
+  if (!st.session || st.busy || !file) return;
+  st.busy = true; st.stop = false;
+  $('stop').hidden = false; ['b-camera', 'b-galerie', 'b-modele'].forEach((id) => $(id).classList.add('off'));
+  $('verdict').hidden = true; $('bloc-zones').hidden = true;
+  const thr = cfg.thr, T = cfg.tile, S = st.S;
+  const minTiles = cfg.minTiles || (cfg.overlap >= 0.4 ? 2 : 1);
+  try {
+    const img = await loadImage(file);
+    const W0 = img.naturalWidth, H0 = img.naturalHeight, t0 = performance.now();
+    let r;
+    if (Math.max(W0, H0) <= T * 1.5) {                       // petite image : une seule prédiction
+      const {ctx} = newCanvas(S, S); ctx.drawImage(img, 0, 0, S, S);
+      const p = (await run(toTensor([ctx.getImageData(0, 0, S, S)], S)))[0];
+      r = {mode: 'image entière', p, n: 1, zones: [], fissure: p >= thr};
+    } else {
+      let scale = S / T, W = Math.round(W0 * scale), H = Math.round(H0 * scale), reduit = false;
+      if (W * H > MAX_PIXELS) { scale *= Math.sqrt(MAX_PIXELS / (W * H)); reduit = true; }
+      if (Math.min(W0, H0) * scale < S) scale = S / Math.min(W0, H0);
+      W = Math.round(W0 * scale); H = Math.round(H0 * scale);
+      const work = newCanvas(W, H);
+      work.ctx.imageSmoothingQuality = 'high';
+      work.ctx.drawImage(img, 0, 0, W, H);
+      const stride = Math.max(1, Math.round(S * (1 - cfg.overlap)));
+      const xs = positions(W, S, stride), ys = positions(H, S, stride), nx = xs.length, ny = ys.length, n = nx * ny;
+      const grid = new Float32Array(n).fill(NaN), B = st.ep === 'webgpu' ? 8 : 2;
+      r = {mode: 'tuiles', grid, nx, ny, xs, ys, W, H, scale, reduit, n, zones: []};
+      for (let k = 0; k < n && !st.stop; k += B) {
+        const ims = [];
+        for (let q = k; q < Math.min(n, k + B); q++) ims.push(work.ctx.getImageData(xs[q % nx], ys[Math.floor(q / nx)], S, S));
+        (await run(toTensor(ims, S))).forEach((p, m) => { grid[k + m] = p; });
+        progress(Math.min(n, k + B), n, t0);
+        if ((k / B) % 8 === 7) show(draw(img, r, thr));
+        await frame();
+      }
+      r.zones = findZones(grid, nx, ny, xs, ys, S, thr, minTiles).map((z) => ({...z,
+        x: Math.round(z.x / scale), y: Math.round(z.y / scale), w: Math.round(z.w / scale), h: Math.round(z.h / scale)}));
+      r.fissure = r.zones.length > 0;
+      r.interrompu = st.stop;
+    }
+    r.secondes = (performance.now() - t0) / 1000;
+    const c = draw(img, r, thr);
+    const out = new Image(); out.alt = 'Photo analysée : rouge = fissure probable, cadres jaunes = zones';
+    out.src = c.toDataURL('image/jpeg', 0.9);
+    show(out);
+    report(r, T, thr, minTiles);
+    st.last = r;
+    window.__resultat = {...r, grid: r.grid ? Array.from(r.grid) : null, S, T, thr, minTiles, ep: st.ep};
+  } catch (e) {
+    $('verdict').hidden = false; $('verdict').className = 'verdict fissure';
+    $('verdict').textContent = 'Erreur : ' + (e.message || e);
+    window.__resultat = {erreur: String(e.message || e)};
+  } finally {
+    st.busy = false; $('stop').hidden = true; $('barre').hidden = true;
+    ['b-camera', 'b-galerie', 'b-modele'].forEach((id) => $(id).classList.remove('off'));
+    $('photo-camera').value = ''; $('photo-galerie').value = '';
+  }
+}
+function report(r, T, thr, minTiles) {
+  const v = $('verdict'); v.hidden = false;
+  if (r.mode === 'image entière') {
+    v.className = 'verdict ' + (r.fissure ? 'fissure' : 'sain');
+    v.textContent = r.fissure ? `Fissure probable (proba ${fr(r.p)})` : `Pas de fissure (proba ${fr(r.p)})`;
+  } else {
+    v.className = 'verdict ' + (r.fissure ? 'fissure' : 'sain');
+    v.textContent = r.fissure ? `Fissure probable : ${r.zones.length} zone${r.zones.length > 1 ? 's' : ''}` : 'Aucune fissure détectée';
+  }
+  const tEff = r.scale ? Math.round(st.S / r.scale) : T;
+  $('infos').hidden = false;
+  $('infos').textContent = `${r.n} tuile${r.n > 1 ? 's' : ''} de ${tEff} px · seuil ${fr(thr)} · zone = ${minTiles} tuile${minTiles > 1 ? 's' : ''} voisine${minTiles > 1 ? 's' : ''} · `
+    + `${fr(r.secondes, 1)} s · ${st.ep === 'webgpu' ? 'WebGPU' : 'processeur'}`
+    + (r.reduit ? ' · photo très grande : tuiles agrandies' : '') + (r.interrompu ? ' · analyse interrompue' : '');
+  const tb = $('zones');
+  tb.innerHTML = r.zones.length ? r.zones.map((z, n) => `<tr><td>${n + 1}</td><td class="n">${z.x}, ${z.y}</td><td class="n">${z.w} × ${z.h}</td>`
+    + `<td class="n">${z.n}</td><td class="n">${fr(z.pmax)}</td></tr>`).join('')
+    : '<tr><td colspan="5" class="empty">Aucune zone au-dessus du seuil.</td></tr>';
+  $('bloc-zones').hidden = r.mode !== 'tuiles';
+}
+
+/* ---------- Réglages ---------- */
+function syncUI() {
+  $('r-thr').value = cfg.thr; $('o-thr').textContent = fr(+cfg.thr);
+  $('r-tile').value = cfg.tile; $('o-tile').textContent = `${cfg.tile} px`;
+  $('r-overlap').value = String(cfg.overlap); $('r-min').value = String(cfg.minTiles); $('r-engine').value = cfg.engine;
+}
+$('r-thr').addEventListener('input', (e) => { cfg.thr = +e.target.value; syncUI(); saveCfg(); });
+$('r-tile').addEventListener('input', (e) => { cfg.tile = +e.target.value; syncUI(); saveCfg(); });
+$('r-overlap').addEventListener('change', (e) => { cfg.overlap = +e.target.value; saveCfg(); });
+$('r-min').addEventListener('change', (e) => { cfg.minTiles = +e.target.value; saveCfg(); });
+$('r-engine').addEventListener('change', async (e) => {
+  cfg.engine = e.target.value; saveCfg();
+  if (st.bytes) { try { await activate(st.bytes, st.meta, st.name, false); } catch (err) { setStatus('Moteur indisponible : ' + esc(err.message || err), 'err'); } }
+});
+document.querySelectorAll('[data-thr]').forEach((b) => b.addEventListener('click', () => { cfg.thr = +b.dataset.thr; syncUI(); saveCfg(); }));
+
+/* ---------- Boutons ---------- */
+$('modele-fichier').addEventListener('change', (e) => { onModelFiles(e.target.files); e.target.value = ''; });
+$('photo-camera').addEventListener('change', (e) => analyse(e.target.files[0]));
+$('photo-galerie').addEventListener('change', (e) => analyse(e.target.files[0]));
+$('stop').addEventListener('click', () => { st.stop = true; });
+$('b-oublier').addEventListener('click', async () => {
+  try { await idbDo('readwrite', (o) => o.delete('courant')); } catch (e) { /* rien */ }
+  if (st.session) { try { await st.session.release(); } catch (e) { /* rien */ } }
+  Object.assign(st, {session: null, bytes: null, meta: null});
+  ['b-camera', 'b-galerie'].forEach((id) => $(id).classList.add('off'));
+  $('b-vitesse').disabled = true; $('b-oublier').disabled = true;
+  setStatus('Modèle oublié. Charge-le à nouveau pour analyser des photos.', '');
+});
+$('b-vitesse').addEventListener('click', async () => {
+  if (!st.session || st.busy) return;
+  st.busy = true; $('b-vitesse').disabled = true;
+  try {
+    const S = st.S, B = st.ep === 'webgpu' ? 8 : 2, x = new Float32Array(B * 3 * S * S).map(() => Math.random());
+    await run(new ort.Tensor('float32', x, [B, 3, S, S]));
+    const t0 = performance.now();
+    for (let i = 0; i < 3; i++) await run(new ort.Tensor('float32', x, [B, 3, S, S]));
+    st.msTile = (performance.now() - t0) / (3 * B);
+    const scale = S / cfg.tile, stride = Math.max(1, Math.round(S * (1 - cfg.overlap)));
+    const n = positions(Math.round(4000 * scale), S, stride).length * positions(Math.round(3000 * scale), S, stride).length;
+    setStatus(describeModel(st.stored) + `<br>Photo de 12 MP avec les réglages actuels : ${n} tuiles, environ ${Math.ceil(n * st.msTile / 1000)} s.`, 'ready');
+  } catch (e) { setStatus('Mesure impossible : ' + esc(e.message || e), 'err'); }
+  finally { st.busy = false; $('b-vitesse').disabled = false; }
+});
+$('b-copier').addEventListener('click', async () => {
+  const r = st.last; if (!r) return;
+  const lignes = [$('verdict').textContent, $('infos').textContent,
+    ...r.zones.map((z, n) => `Zone ${n + 1} : x=${z.x}, y=${z.y}, ${z.w}×${z.h} px, ${z.n} tuiles, proba max ${z.pmax.toFixed(2)}`)];
+  try { await navigator.clipboard.writeText(lignes.join('\n')); $('b-copier').textContent = 'Copié'; }
+  catch (e) { $('b-copier').textContent = 'Copie refusée par le navigateur'; }
+  setTimeout(() => { $('b-copier').textContent = 'Copier le résumé'; }, 2000);
+});
+
+/* ---------- Démarrage : modèle mémorisé ---------- */
+syncUI();
+(async () => {
+  try {
+    const saved = await idbDo('readonly', (o) => o.get('courant'));
+    if (saved && saved.bytes) { await activate(new Uint8Array(saved.bytes), saved.meta, saved.name, false); st.stored = true; setStatus(describeModel(true), 'ready'); }
+  } catch (e) { /* pas de modèle mémorisé, ou stockage indisponible */ }
+})();
+}
+</script>
+</body>
+</html>
